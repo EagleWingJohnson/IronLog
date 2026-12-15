@@ -1,5 +1,5 @@
 /* Offline support. Bump VERSION whenever you upload changed files. */
-const VERSION = 'ironlog-1.1.1';
+const VERSION = 'ironlog-1.1.2';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/core.js', './js/exercises.js', './js/calc.js', './js/train.js', './js/eat.js', './js/progress.js', './js/me.js', './js/app.js',
