@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="IronLog">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#f5f5f3">
+<title>IronLog</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top"><h1 id="title">Today</h1></header>
+<main></main>
+
+<div id="rest" role="timer" aria-live="polite">
+  <span>Rest <b id="rest-t">0:00</b></span>
+  <span class="rest-btns"><button data-act="rest-adj" data-d="-15">−15</button><button data-act="rest-adj" data-d="15">+15</button><button data-act="rest-skip">Skip</button></span>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<nav class="tabs">
+  <button data-act="tab" data-tab="today"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>Today</button>
+  <button data-act="tab" data-tab="train"><svg viewBox="0 0 24 24"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>Train</button>
+  <button data-act="tab" data-tab="eat"><svg viewBox="0 0 24 24"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8a2 2 0 0 1-2 2M17 3c-2 0-3 3-3 6s1 4 3 4v8"/></svg>Eat</button>
+  <button data-act="tab" data-tab="progress"><svg viewBox="0 0 24 24"><path d="M4 19l5-6 4 3 7-9M15 7h5v5"/></svg>Progress</button>
+  <button data-act="tab" data-tab="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Me</button>
+</nav>
+<input type="file" id="file" accept="application/json,.json" hidden>
+
+<script src="vendor/html5-qrcode.min.js" defer></script>
+<script src="js/core.js" defer></script>
+<script src="js/exercises.js" defer></script>
+<script src="js/calc.js" defer></script>
+<script src="js/train.js" defer></script>
+<script src="js/eat.js" defer></script>
+<script src="js/progress.js" defer></script>
+<script src="js/me.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>
