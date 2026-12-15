@@ -15,6 +15,11 @@ function renderToday() {
       <button class="primary block" data-act="onboard">Set up profile</button></div>`;
   }
 
+  if (S.profile.onboarded && !S.prs.length && !S.workouts.length) {
+    h += `<div class="card accent"><b>Add your current PRs</b><p class="muted">Your best recent lifts let the app rate your strength goals and suggest starting weights from day one.</p>
+      <button class="primary block" data-act="pr-setup">Enter PRs</button></div>`;
+  }
+
   // Workout
   if (S.active) {
     const done = S.active.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0);

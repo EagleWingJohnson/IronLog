@@ -40,7 +40,7 @@ async function finishWorkout() {
     return;
   }
   let prs = 0;
-  ex.forEach(e => { const prev = bestE1(e.name); const b = Math.max(...e.sets.map(s => e1rm(+s.w, +s.r))); if (prev > 0 && b > prev) prs++; });
+  ex.forEach(e => { const prev = bestE1(e.name); const b = Math.max(...e.sets.map(s => e1rmEx(e.name, s.w, s.r))); if (prev > 0 && b > prev) prs++; });
   S.workouts.push({ id: uid(), name: A.name, date: A.start, dur: Math.round((Date.now() - A.start) / 1000), deload: A.deload, exercises: ex });
   S.active = null; save(); Rest.stop();
   render(); window.scrollTo(0, 0);
@@ -114,7 +114,7 @@ function renderLogger() {
     <button class="primary" data-act="w-finish">Finish</button></div>`;
   A.exercises.forEach((e, ei) => {
     const last = lastSets(e.name), best = bestE1(e.name);
-    const todayBest = Math.max(0, ...e.sets.filter(s => s.done).map(s => e1rm(+s.w, +s.r)));
+    const todayBest = Math.max(0, ...e.sets.filter(s => s.done).map(s => e1rmEx(e.name, s.w, s.r)));
     let stat = todayBest ? `e1RM ${r0(todayBest)}${best > 0 && todayBest > best ? ' <span class="pr">PR</span>' : ''}` : best ? `Best e1RM ${r0(best)}` : '';
     h += `<div class="card ex-card"><div class="row"><b class="grow">${esc(e.name)}</b>
       <button class="icon-btn" data-act="ex-menu" data-ei="${ei}" aria-label="Exercise options">•••</button></div>

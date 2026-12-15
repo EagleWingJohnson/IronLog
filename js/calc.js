@@ -2,6 +2,19 @@
 'use strict';
 
 const e1rm = (w, r) => (w > 0 && r > 0) ? (r === 1 ? w : w * (1 + r / 30)) : 0;  // Epley
+/* Bodyweight moves: count part of bodyweight as load, so reps-only PRs still get an e1RM */
+const BW_FACTOR = { 'pull-up': 1, 'chin-up': 1, 'weighted dip': 1, 'push-up': 0.65, 'inverted row': 0.6, 'pike push-up': 0.6 };
+let _bw = { k: null, v: 0 };
+function bodyDisp() {
+  const last = S.body.length ? S.body[S.body.length - 1].weightKg : 0;
+  const k = S.body.length + '|' + S.profile.units + '|' + last;
+  if (_bw.k !== k) _bw = { k, v: kgToDisp(trendWeightKg() || latestWeightKg()) || 0 };
+  return _bw.v;
+}
+const bwAdd = name => (BW_FACTOR[String(name).toLowerCase()] || 0) * bodyDisp();
+const e1rmEx = (name, w, r) => e1rm((+w || 0) + bwAdd(name), +r);
+const prFor = name => (S.prs || []).find(p => p.exercise === name);
+const prE1 = name => { const p = prFor(name); return p ? e1rmEx(name, p.w, p.r) : 0; };
 const parseReps = s => { const m = String(s || '').match(/(\d+)\s*[-–]\s*(\d+)/); if (m) return [+m[1], +m[2]]; const n = parseInt(s); return n ? [n, n] : [8, 12]; };
 
 /* ---------- Body ---------- */
@@ -114,15 +127,16 @@ const checkinDue = () => !S.nutrition.lastCheckin || daysBetween(S.nutrition.las
 function exSessions(name) {
   const out = [];
   for (const w of S.workouts) for (const e of w.exercises) if (e.name === name && e.sets.length)
-    out.push({ date: w.date, sets: e.sets, best: Math.max(...e.sets.map(s => e1rm(+s.w, +s.r))), deload: w.deload });
+    out.push({ date: w.date, sets: e.sets, best: Math.max(...e.sets.map(s => e1rmEx(name, s.w, s.r))), deload: w.deload });
   return out.sort((a, b) => a.date - b.date);
 }
 function lastSets(name) { const s = exSessions(name); return s.length ? s[s.length - 1].sets : null; }
-function bestE1(name) { return exSessions(name).reduce((m, s) => Math.max(m, s.best), 0); }
+function bestE1(name) { return Math.max(prE1(name), exSessions(name).reduce((m, s) => Math.max(m, s.best), 0)); }
 function allExNames(historyOnly) {
   const set = new Set();
   if (!historyOnly) { S.templates.forEach(t => t.ex.forEach(e => set.add(e.name))); EXERCISES.forEach(e => set.add(e.n)); }
   S.workouts.forEach(w => w.exercises.forEach(e => set.add(e.name)));
+  (S.prs || []).forEach(p => set.add(p.exercise));
   return [...set].sort();
 }
 
@@ -135,12 +149,19 @@ const roundTo = (v, step) => Math.round(v / step) * step;
 
 /* Suggested working weight for next session */
 function suggest(name, repsStr) {
-  const last = lastSets(name); if (!last) return null;
-  const work = last.filter(s => +s.w > 0); if (!work.length) return null;
   const [lo, hi] = parseReps(repsStr);
+  const step = imperial() ? 2.5 : 1.25;
+  const last = lastSets(name);
+  if (!last) {
+    // No logged sessions yet: start from the entered PR
+    const p = prFor(name); if (!p) return null;
+    let w = roundTo(prE1(name) / (1 + (lo + 2) / 30) - bwAdd(name), step);
+    if (S.training.deload) w = roundTo(w * 0.9, step);
+    return { w: Math.max(0, w), why: `From your PR (${p.w} × ${p.r}): about ${lo} reps with 2 in reserve.` };
+  }
+  const work = last.filter(s => +s.w > 0); if (!work.length) return null;
   const top = Math.max(...work.map(s => +s.w));
   const inc = increment(name);
-  const step = imperial() ? 2.5 : 1.25;
   let w = top, why = 'Same weight. Aim for more reps.';
   const model = S.training.model;
   if (model === 'double') {
@@ -152,7 +173,7 @@ function suggest(name, repsStr) {
     else if (avg != null && avg < 0.5 && work.some(s => +s.r < lo)) { w = top - inc; why = 'Reps fell below the range at failure.'; }
   } else if (model === 'percent') {
     const best = bestE1(name);
-    if (best) { w = roundTo(best / (1 + (lo + 2) / 30), step); why = `About ${lo} reps with 2 in reserve, from best e1RM ${r0(best)}.`; }
+    if (best) { w = roundTo(best / (1 + (lo + 2) / 30) - bwAdd(name), step); why = `About ${lo} reps with 2 in reserve, from best e1RM ${r0(best)}.`; }
   }
   if (S.training.deload) { w = roundTo(w * 0.9, step); why = 'Deload: about 10% lighter, fewer sets.'; }
   return { w: Math.max(0, roundTo(w, step)), why };
@@ -212,10 +233,11 @@ const addMonthsKey = m => addDays(today(), Math.round(m * 30.4));
 function evalGoal(g) {
   const exp = S.profile.experience;
   if (g.type === 'strength') {
-    const target = e1rm(+g.weight, +g.reps);
+    const target = e1rmEx(g.exercise, g.weight, g.reps);
     const sessions = exSessions(g.exercise);
     const cur = bestE1(g.exercise);
-    const metSet = sessions.some(s => s.sets.some(x => +x.w >= +g.weight && +x.r >= +g.reps));
+    const pr = prFor(g.exercise);
+    const metSet = sessions.some(s => s.sets.some(x => +x.w >= +g.weight && +x.r >= +g.reps)) || !!(pr && +pr.w >= +g.weight && +pr.r >= +g.reps);
     const pct = target ? clamp(cur / target * 100, 0, 100) : 0;
     // Trend from last 8 weeks
     const since = Date.now() - 56 * 86400000;
@@ -228,7 +250,7 @@ function evalGoal(g) {
     const typical = cur ? Math.log(target / Math.max(cur, 1)) / Math.log(1 + MONTHLY_STRENGTH[exp]) : null;
     const feas = metSet ? 'done' : feasibility(Math.max(typical || 0, 0), monthsUntil(g.deadline)) || (typical != null ? (typical <= 6 ? 'realistic' : typical <= 12 ? 'aggressive' : 'unlikely') : null);
     return { pct, cur, target, done: metSet, eta: months != null && isFinite(months) && months > 0 ? addMonthsKey(months) : null, feas,
-      detail: metSet ? 'Goal lift completed' : cur >= target ? `Your best e1RM (${r0(cur)}) says you're ready. Try ${g.weight} × ${g.reps}.` : cur ? `Best e1RM ${r0(cur)} of ${r0(target)} ${wUnit()}` : 'No sets logged for this exercise yet' };
+      detail: metSet ? 'Goal lift completed' : cur >= target ? `Your best e1RM (${r0(cur)}) says you're ready. Try ${g.weight} × ${g.reps}.` : cur ? `Best e1RM ${r0(cur)} of ${r0(target)} ${wUnit()}${bwAdd(g.exercise) ? ' (includes bodyweight)' : ''}` : 'No sets logged for this exercise yet' };
   }
   if (g.type === 'physique') {
     const w = trendWeightKg() || latestWeightKg(); const bf = latestBf();
@@ -300,9 +322,10 @@ function insights() {
 
   const recent = S.workouts.filter(x => Date.now() - x.date < 3 * 86400000);
   for (const wk of recent) for (const e of wk.exercises) {
-    const prev = exSessions(e.name).filter(s => s.date < wk.date).reduce((m, s) => Math.max(m, s.best), 0);
-    const best = Math.max(...e.sets.map(s => e1rm(+s.w, +s.r)));
-    if (prev && best > prev) { const top = e.sets.reduce((a, s) => e1rm(+s.w, +s.r) > e1rm(+a.w, +a.r) ? s : a); add('good', `New PR: ${e.name} ${top.w} × ${top.r} (e1RM ${r0(best)}).`, null); }
+    const pr = prFor(e.name);
+    const prev = Math.max(pr && pr.date < dkey(new Date(wk.date)) ? prE1(e.name) : 0, exSessions(e.name).filter(s => s.date < wk.date).reduce((m, s) => Math.max(m, s.best), 0));
+    const best = Math.max(...e.sets.map(s => e1rmEx(e.name, s.w, s.r)));
+    if (prev && best > prev) { const top = e.sets.reduce((a, s) => e1rmEx(e.name, s.w, s.r) > e1rmEx(e.name, a.w, a.r) ? s : a); add('good', `New PR: ${e.name} ${top.w} × ${top.r} (e1RM ${r0(best)}).`, null); }
   }
 
   const dow = (new Date().getDay() + 6) % 7;

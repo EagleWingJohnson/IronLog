@@ -1,7 +1,7 @@
 /* Core: state, storage (IndexedDB), units, dates, UI helpers, charts */
 'use strict';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const STATE_KEY = 'state';
 
 /* ---------- Default state ---------- */
@@ -22,6 +22,7 @@ function defaultState() {
     log: {},           // 'YYYY-MM-DD' -> [{id,meal,foodId,name,grams,kcal,p,c,f}]
     activity: {},      // 'YYYY-MM-DD' -> {steps,kcal}
     goals: [],
+    prs: [],           // starting PRs {id,exercise,w,r,date}
     usdaKey: 'DEMO_KEY'
   };
 }

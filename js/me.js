@@ -23,6 +23,8 @@ function renderMe() {
     <span>Lean mass</span><b>${lbm ? fmtW(lbm) : '–'}</b><span>BMR</span><b>${b ? r0(b) + ' kcal' : '–'}</b></div>
     <p class="muted small">${lbm ? 'BMR uses Katch-McArdle, based on your lean mass.' : 'BMR uses Mifflin-St Jeor. Add a body fat reading to switch to the more accurate lean-mass formula.'}</p></div>`;
 
+  h += renderPRCard(5);
+
   h += `<div class="card"><div class="row"><b>Nutrition targets</b><button class="ghost" data-act="nutri-edit">Edit</button></div>
     ${tg ? `<div class="kv"><span>Calories</span><b>${tg.kcal.toLocaleString()} kcal</b><span>Protein</span><b>${tg.p} g</b><span>Carbs</span><b>${tg.c} g</b><span>Fat</span><b>${tg.f} g</b>
       <span>TDEE</span><b>${tg.tdee.toLocaleString()}${n.tdeeOverride ? ' (from check-ins)' : ' (formula)'}</b><span>Phase</span><b>${n.phase === 'bulk' ? 'Lean bulk' : n.phase === 'cut' ? 'Cut' : 'Maintain'}${n.phase !== 'maintain' ? ' · ' + n.ratePct + '%/wk' : ''}</b></div>`
@@ -69,6 +71,7 @@ function profileSheet(first) {
     p.experience = v.exp; p.activity = +v.act; p.onboarded = true;
     if (first && (num(v.w) || num(v.bf))) S.body.push({ id: uid(), date: today(), weightKg: dispToKg(num(v.w)), bf: num(v.bf), lbmKg: null, method: num(v.bf) != null ? 'Visual estimate' : null });
     save(); closeSheet(); render(); toast('Profile saved');
+    if (first) setTimeout(() => prSheet(true), 300);
   });
 }
 

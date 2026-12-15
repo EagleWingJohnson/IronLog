@@ -68,12 +68,13 @@ function renderProgress() {
   // Strength
   const names = allExNames(true);
   if (!liftSel || !names.includes(liftSel)) liftSel = names.map(n => [n, exSessions(n).length]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-  h += `<div class="section-head"><h2>Strength</h2></div><div class="card">`;
+  h += `<div class="section-head"><h2>Strength</h2></div>` + renderPRCard() + `<div class="card">`;
   if (liftSel) {
     const pts = exSessions(liftSel).filter(s => s.date >= toT(from)).map(s => [s.date, r0(s.best)]);
     h += `<select class="txt" data-change="lift-sel">${names.map(n => `<option ${n === liftSel ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <div class="row" style="margin-top:8px"><span class="muted small">Estimated 1RM (${wUnit()})</span><b>Best ${r0(bestE1(liftSel))}</b></div>
-      ${lineChart([{ pts, cls: 'c1', dots: true }], { label: 'Estimated 1RM', fmtY: v => r0(v) })}`;
+      ${(() => { const p = prFor(liftSel); const pp = p && p.date >= from ? [[toT(p.date), r0(prE1(liftSel))]] : [];
+        return lineChart([{ name: 'Logged', pts, cls: 'c1', dots: true }, { name: 'Entered PR', pts: pp, cls: 'c2', dots: true, line: false }].filter(s => s.pts.length), { label: 'Estimated 1RM', fmtY: v => r0(v), empty: pts.length + pp.length ? 'Log more sessions to see a trend' : 'Not enough data yet' }); })()}`;
   } else h += `<p class="muted">Finish a workout to see strength trends.</p>`;
   h += '</div>';
 
@@ -354,3 +355,76 @@ on('photo-add', () => photoAddSheet());
 on('photo-view', el => photoView(el.dataset.id));
 on('photo-compare', () => photoCompare());
 document.addEventListener('change', ev => { if (ev.target.dataset && ev.target.dataset.change === 'lift-sel') { liftSel = ev.target.value; render(); } });
+
+/* ---------- Personal records ---------- */
+const COMMON_LIFTS = ['Barbell bench press', 'Back squat', 'Deadlift', 'Overhead press', 'Barbell row', 'Pull-up', 'Incline dumbbell press', 'Romanian deadlift'];
+
+/* Best set per exercise, from entered PRs and logged workouts */
+function prRecords() {
+  const out = [];
+  for (const n of allExNames(true)) {
+    let best = null;
+    const p = prFor(n);
+    if (p) best = { w: p.w, r: p.r, e1: prE1(n), date: p.date, src: 'Entered' };
+    for (const s of exSessions(n)) for (const x of s.sets) {
+      const e1 = e1rmEx(n, x.w, x.r);
+      if (!best || e1 > best.e1) best = { w: x.w, r: x.r, e1, date: dkey(new Date(s.date)), src: 'Logged' };
+    }
+    if (best && best.e1 > 0) out.push({ name: n, ...best });
+  }
+  return out.sort((a, b) => b.e1 - a.e1);
+}
+
+function renderPRCard(limit = 8) {
+  const recs = prRecords();
+  let h = `<div class="card"><div class="row"><b>Personal records</b><button class="ghost" data-act="pr-edit">${S.prs.length ? 'Edit' : '+ Add'}</button></div>`;
+  if (!recs.length) return h + `<p class="muted small">Enter your current best lifts so the app can rate your strength goals and pick starting weights before you've logged anything.</p></div>`;
+  h += recs.slice(0, limit).map(r => `<div class="row line"><div class="grow"><div>${esc(r.name)}</div><div class="muted small">${r.src}${r.date ? ' · ' + fmtDate(r.date, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</div></div>
+    <div class="right"><b>${esc(r.w)} × ${esc(r.r)}</b><div class="muted small">e1RM ${r0(r.e1)}</div></div></div>`).join('');
+  return h + '</div>';
+}
+
+function prSheet(first) {
+  const rows = S.prs.map(p => ({ exercise: p.exercise, w: String(p.w), r: String(p.r), date: p.date, fixed: true }));
+  COMMON_LIFTS.forEach(n => { if (!rows.some(x => x.exercise === n)) rows.push({ exercise: n, w: '', r: '', date: '', fixed: true }); });
+  const w = openSheet(first ? 'Your current PRs' : 'Personal records', '');
+  const draw = () => {
+    $('.sheet-body', w).innerHTML = `<p class="muted small">Enter your best recent set for each lift. Any rep count works: the app converts it to an estimated 1RM. Leave a lift blank to skip it. For pull-ups and dips, enter added weight (0 if none).</p>
+      ${rows.map((x, i) => {
+        const bw = BW_FACTOR[x.exercise.toLowerCase()];
+        return `<div class="pr-row">${x.fixed ? `<div class="row"><b class="grow">${esc(x.exercise)}</b>${x.w !== '' || x.r !== '' ? `<button class="icon-btn" data-k="clear" data-i="${i}" aria-label="Clear">✕</button>` : ''}</div>`
+          : `<div class="row"><input class="txt grow" data-i="${i}" data-f="exercise" list="pr-ex" placeholder="Exercise" value="${esc(x.exercise)}" autocomplete="off"><button class="icon-btn" data-k="rm" data-i="${i}" aria-label="Remove">✕</button></div>`}
+        <div class="pr-fields"><label>${bw ? 'Added ' : ''}${wUnit()}<input type="number" inputmode="decimal" step="any" data-i="${i}" data-f="w" value="${esc(x.w)}"></label>
+        <label>Reps<input type="number" inputmode="numeric" data-i="${i}" data-f="r" value="${esc(x.r)}"></label>
+        <label>Date<input type="date" data-i="${i}" data-f="date" value="${esc(x.date)}" max="${today()}"></label></div></div>`;
+      }).join('')}
+      <datalist id="pr-ex">${allExNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      <button class="block" data-k="add" style="margin-top:12px">+ Add another lift</button>
+      <div class="btn-row">${first ? '<button data-k="skip">Skip for now</button>' : ''}<button class="primary" data-k="save">Save PRs</button></div>`;
+  };
+  draw();
+  w.addEventListener('input', ev => { const i = ev.target.dataset.i, f = ev.target.dataset.f; if (i != null && f) rows[+i][f] = ev.target.value; });
+  w.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-k]'); if (!b) return;
+    const k = b.dataset.k, i = +b.dataset.i;
+    if (k === 'add') { rows.push({ exercise: '', w: '', r: '', date: '', fixed: false }); draw(); const ins = $$('input[data-f=exercise]', w); ins[ins.length - 1].focus(); }
+    if (k === 'rm') { rows.splice(i, 1); draw(); }
+    if (k === 'clear') { Object.assign(rows[i], { w: '', r: '', date: '' }); draw(); }
+    if (k === 'skip') closeSheet();
+    if (k === 'save') {
+      const out = new Map();
+      for (const x of rows) {
+        const name = x.exercise.trim(); if (!name || (x.w === '' && x.r === '')) continue;
+        const wv = num(x.w), rv = num(x.r);
+        if (wv == null || wv < 0 || !rv || rv < 1 || rv > 50) return toast(`Check ${name}: enter weight and reps (1–50)`);
+        const info = exInfo(name);
+        const n = info ? info.n : name;
+        out.set(n, { id: uid(), exercise: n, w: wv, r: Math.round(rv), date: x.date || today() });
+      }
+      S.prs = [...out.values()];
+      save(); closeSheet(); render(); toast(S.prs.length ? `${S.prs.length} PR${S.prs.length > 1 ? 's' : ''} saved` : 'PRs cleared');
+    }
+  });
+}
+on('pr-edit', () => prSheet(false));
+on('pr-setup', () => prSheet(true));
